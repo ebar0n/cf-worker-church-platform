@@ -17,7 +17,7 @@ const montserrat = Montserrat({
 });
 
 const description =
-  'Viernes 30 de octubre, 7:00 p.m. Iglesia Adventista El Jordán, Ibagué. Abre tu invitación y mira cómo llegar.';
+  'Sábado 19 de diciembre, 4:00 p.m. Colegio Adventista de Ibagué, Ciudadela Simón Bolívar. Abre tu invitación y mira cómo llegar.';
 
 export const metadata: Metadata = {
   title: 'Concierto Todo Nuevo | Iglesia Jordán Ibagué',
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     siteName: 'Iglesia Jordan Ibagué',
     images: [
       {
-        url: '/eventos/todo-nuevo/poster.jpg',
+        url: '/eventos/todo-nuevo/poster-19-diciembre.jpg',
         width: 1152,
         height: 2048,
         alt: 'Afiche del concierto musical Todo Nuevo',
@@ -47,7 +47,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0a1526',
+  themeColor: '#0e151d',
 };
 
 export default function TodoNuevoPage() {
