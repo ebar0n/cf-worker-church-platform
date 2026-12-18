@@ -4,15 +4,15 @@ PRODID:-//Iglesia Adventista El Jordan//Invitaciones//ES
 CALSCALE:GREGORIAN
 METHOD:PUBLISH
 BEGIN:VEVENT
-UID:todo-nuevo-20261030@iglesiajordanibague.org
-DTSTAMP:20261029T120000Z
-DTSTART:20261031T000000Z
-DTEND:20261031T020000Z
+UID:todo-nuevo-20261219@iglesiajordanibague.org
+DTSTAMP:20261218T030000Z
+DTSTART:20261219T210000Z
+DTEND:20261219T230000Z
 SUMMARY:Concierto Todo Nuevo
-LOCATION:Iglesia Adventista El Jordán\, Manzana 3 Casa 12\, Jordán 4.ª Etap
- a\, Ibagué
-DESCRIPTION:Concierto musical Todo Nuevo. Invitación: https://iglesiajordani
- bague.org/todo-nuevo
+LOCATION:Colegio Adventista de Ibagué\, Manzana 41\, Etapa 1\, Ciudadela S
+ imón Bolívar\, Ibagué
+DESCRIPTION:Concierto musical Todo Nuevo. Invitación: https://iglesiajorda
+ nibague.org/todo-nuevo
 URL:https://iglesiajordanibague.org/todo-nuevo
 BEGIN:VALARM
 TRIGGER:-PT2H

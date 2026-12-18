@@ -1,28 +1,30 @@
 'use client';
 
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { CalendarPlus, ChevronDown, MapPin, Share2 } from 'lucide-react';
+import { CalendarPlus, ChevronDown, MapPin, Share2, Volume2, VolumeX } from 'lucide-react';
 import styles from '../invitation.module.css';
+import { createSound, type Sound } from './sound';
+import { BULBS, createShow, type Show } from './show';
 
-// 7:00 p.m. in Ibagué (UTC-5 all year)
-export const EVENT_START = Date.parse('2026-10-30T19:00:00-05:00');
+// 4:00 p.m. in Ibagué (UTC-5 all year)
+export const EVENT_START = Date.parse('2026-12-19T16:00:00-05:00');
 const EVENT_END = EVENT_START + 2 * 60 * 60 * 1000;
 
 const MAPS_URL =
-  'https://www.google.com/maps/search/?api=1&query=Iglesia%20Adventista%20del%207%C2%B0%20D%C3%ADa%20El%20Jord%C3%A1n%2C%20Ibagu%C3%A9';
+  'https://www.google.com/maps/search/?api=1&query=Colegio%20Adventista%20de%20Ibagu%C3%A9&query_place_id=ChIJD-1-qhXFOI4RPxVrctdBAOM';
 const GOOGLE_CALENDAR_URL = `https://calendar.google.com/calendar/render?${new URLSearchParams({
   action: 'TEMPLATE',
   text: 'Concierto Todo Nuevo',
-  dates: '20261031T000000Z/20261031T020000Z',
+  dates: '20261219T210000Z/20261219T230000Z',
   ctz: 'America/Bogota',
-  location: 'Iglesia Adventista El Jordán, Manzana 3 Casa 12, Jordán 4.ª Etapa, Ibagué',
+  location: 'Colegio Adventista de Ibagué, Manzana 41, Etapa 1, Ciudadela Simón Bolívar, Ibagué',
   details: 'Concierto musical Todo Nuevo',
 })}`;
 const ICS_URL = '/eventos/todo-nuevo/todo-nuevo.ics';
 const SHARE_TEXT =
-  'Te invito al concierto Todo Nuevo: viernes 30 de octubre, 7:00 p.m., en la Iglesia Adventista El Jordán.';
+  'Te invito al concierto Todo Nuevo: sábado 19 de diciembre, 4:00 p.m., en el Colegio Adventista de Ibagué.';
 
 const bogotaDay = (t: number) =>
   new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
@@ -32,7 +34,7 @@ export function countdown(now: number) {
   if (now >= EVENT_START) return { phase: 'live' } as const;
 
   const daysAway = (Date.parse(bogotaDay(EVENT_START)) - Date.parse(bogotaDay(now))) / 86_400_000;
-  const when = daysAway === 0 ? 'Hoy, viernes' : daysAway === 1 ? 'Mañana, viernes' : 'El viernes';
+  const when = daysAway === 0 ? 'Hoy, sábado' : daysAway === 1 ? 'Mañana, sábado' : 'El sábado';
 
   const s = Math.floor((EVENT_START - now) / 1000);
   const days = Math.floor(s / 86_400);
@@ -42,7 +44,7 @@ export function countdown(now: number) {
     [s % 60, 'segundos'],
   ];
   if (days > 0) parts.unshift([days, days === 1 ? 'día' : 'días']);
-  return { phase: 'before', title: `${when} 30 de octubre, a las 7:00 p.m.`, parts } as const;
+  return { phase: 'before', title: `${when} 19 de diciembre, a las 4:00 p.m.`, parts } as const;
 }
 
 const subscribeToClock = (tick: () => void) => {
@@ -84,7 +86,7 @@ function Details() {
     <div id="detalles" className={styles.details}>
       <section>
         <h2 className={styles.date}>
-          {left?.phase === 'before' ? left.title : 'Viernes 30 de octubre, a las 7:00 p.m.'}
+          {left?.phase === 'before' ? left.title : 'Sábado 19 de diciembre, a las 4:00 p.m.'}
         </h2>
         {left?.phase === 'before' && (
           <div
@@ -111,11 +113,15 @@ function Details() {
       <section>
         <h2 className={styles.label}>Dónde</h2>
         <address className={styles.address}>
-          Manzana 3, Casa 12
+          Colegio Adventista
           <br />
-          Jordán 4.ª Etapa
+          de Ibagué
         </address>
-        <p className={styles.muted}>Iglesia Adventista El Jordán, Ibagué</p>
+        <p className={styles.muted}>
+          Manzana 41, Etapa 1
+          <br />
+          Ciudadela Simón Bolívar
+        </p>
         <a className={styles.primary} href={MAPS_URL} target="_blank" rel="noopener noreferrer">
           <MapPin aria-hidden="true" size={18} />
           Cómo llegar
@@ -165,133 +171,149 @@ function Details() {
 }
 
 export default function Invitation() {
-  const [opened, setOpened] = useState(false);
-  const [showFront, setShowFront] = useState(false);
-  const ticket = useRef<HTMLButtonElement>(null);
+  // "opening" lasts while the curtain moves, until the logo has room to shine
+  const [phase, setPhase] = useState<'closed' | 'opening' | 'open'>('closed');
+  const [left, setLeft] = useState(BULBS);
+  const [muted, setMuted] = useState(false);
+  const scene = useRef<HTMLCanvasElement>(null);
+  const decor = useRef<HTMLCanvasElement>(null);
+  const header = useRef<HTMLElement>(null);
+  const seats = useRef<HTMLDivElement>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const show = useRef<Show | null>(null);
+  const sound = useRef<Sound | null>(null);
 
-  // Tilt and foil highlight follow the mouse; x and y go from -1 to 1
-  function setTilt(x: number, y: number) {
-    const style = ticket.current?.style;
-    if (!style) return;
-    style.setProperty('--rx', `${-y * 8}deg`);
-    style.setProperty('--ry', `${x * 10}deg`);
-    style.setProperty('--mx', `${50 + x * 40}%`);
-    style.setProperty('--my', `${40 + y * 40}%`);
+  function open() {
+    sound.current?.unlock();
+    // Without WebGL there is no curtain to wait for
+    setPhase(show.current ? 'opening' : 'open');
+    show.current?.open();
   }
 
-  function onPointerMove(e: React.PointerEvent) {
-    if (opened || e.pointerType !== 'mouse' || !ticket.current) return;
-    const r = ticket.current.getBoundingClientRect();
-    const clamp = (v: number) => Math.max(-1, Math.min(1, v));
-    setTilt(
-      clamp(((e.clientX - r.left) / r.width) * 2 - 1),
-      clamp(((e.clientY - r.top) / r.height) * 2 - 1)
-    );
+  function close() {
+    sound.current?.stop();
+    show.current?.close();
+    setLeft(BULBS);
+    setPhase('closed');
   }
 
-  function onTicketClick() {
-    if (opened) {
-      setShowFront((front) => !front);
-      return;
-    }
-    setTilt(0, 0);
-    navigator.vibrate?.(15);
-    setOpened(true);
-  }
+  useEffect(() => {
+    const audio = createSound();
+    sound.current = audio;
+    show.current = createShow(scene.current!, decor.current!, header.current!, seats.current!, {
+      onLight: (lit) => {
+        audio.light(lit);
+        navigator.vibrate?.(8);
+        setLeft(BULBS - lit);
+      },
+      onCurtain: () => {
+        audio.curtain();
+        setPhase('opening');
+      },
+      onOpen: () => setPhase('open'),
+      onTap: () => openButton.current?.click(),
+    });
+    return () => {
+      show.current?.destroy();
+      audio.close();
+    };
+  }, []);
 
   return (
-    <main
-      className={styles.page}
-      data-opened={opened || undefined}
-      data-front={showFront || undefined}
-    >
+    <main className={styles.page} data-phase={phase}>
       <h1 className="sr-only">Invitación al concierto Todo Nuevo</h1>
 
-      <section
-        className={styles.stage}
-        onPointerMove={onPointerMove}
-        onPointerLeave={() => !opened && setTilt(0, 0)}
-      >
-        <div className={styles.float}>
-          <span className={styles.rays} aria-hidden="true" />
-          <span className={styles.burst} aria-hidden="true" />
+      <section className={styles.stage}>
+        <canvas ref={scene} className={styles.canvas} aria-hidden="true" />
+        <canvas
+          ref={decor}
+          className={styles.canvas}
+          aria-hidden="true"
+          onPointerDown={() => sound.current?.unlock()}
+          onPointerUp={() => sound.current?.unlock()}
+        />
+
+        <header ref={header} className={styles.header}>
+          <AdventistLogo className={styles.church} />
+          <span>
+            Iglesia Adventista del Séptimo Día
+            <br />
+            Jordán, Ibagué
+          </span>
           <button
-            ref={ticket}
             type="button"
-            className={styles.ticket}
-            onClick={onTicketClick}
-            aria-label={
-              !opened
-                ? 'Abrir la invitación'
-                : showFront
-                  ? 'Voltear para ver el afiche'
-                  : 'Voltear para ver el pase'
-            }
+            className={styles.sound}
+            aria-label="Música"
+            aria-pressed={!muted}
+            onClick={() => {
+              sound.current?.mute(!muted);
+              setMuted(!muted);
+            }}
           >
-            <span className={styles.card}>
-              <span className={`${styles.face} ${styles.front}`}>
-                <span className={styles.church}>
-                  <AdventistLogo className={styles.logo} />
-                  <span>
-                    Iglesia Adventista del Séptimo Día
-                    <br />
-                    El Jordán, Ibagué
-                  </span>
-                </span>
-                <span className={styles.kicker}>Concierto musical</span>
-                <span className={styles.title}>
-                  Todo
-                  <br />
-                  Nuevo
-                </span>
-                <span className={styles.facts}>
-                  <span className={styles.fact}>
-                    <span className={styles.factLabel}>Fecha</span>
-                    Viernes 30 de octubre
-                  </span>
-                  <span className={`${styles.fact} ${styles.factEnd}`}>
-                    <span className={styles.factLabel}>Hora</span>
-                    7:00 p.m.
-                  </span>
-                  <span className={`${styles.fact} ${styles.factWide}`}>
-                    <span className={styles.factLabel}>Lugar</span>
-                    Mz 3 Casa 12, Jordán 4.ª Etapa
-                  </span>
-                </span>
-                <span className={styles.sheen} />
-              </span>
-              <span className={`${styles.face} ${styles.back}`}>
-                <Image
-                  src="/eventos/todo-nuevo/poster.jpg"
-                  alt=""
-                  fill
-                  loading="eager"
-                  sizes="(max-width: 480px) 78vw, 304px"
-                  className={styles.poster}
-                />
-              </span>
-            </span>
-            <span className={styles.stub} aria-hidden="true">
-              <span className={styles.stubText}>
-                <span className={styles.factLabel}>Pase de entrada</span>
-                <span className={styles.forYou}>Para ti</span>
-              </span>
-              <span className={styles.barcode} />
-            </span>
+            {muted ? (
+              <VolumeX aria-hidden="true" size={20} />
+            ) : (
+              <Volume2 aria-hidden="true" size={20} />
+            )}
           </button>
+        </header>
+
+        <div className={styles.center} aria-live="polite">
+          {phase === 'open' ? (
+            <div className={styles.program}>
+              <div className={styles.logo}>
+                <p className={styles.kind}>
+                  <span>Concierto</span> <span>musical</span>
+                </p>
+                <Image
+                  src="/eventos/todo-nuevo/logo.webp"
+                  alt="Todo Nuevo"
+                  width={866}
+                  height={637}
+                  loading="eager"
+                  unoptimized
+                />
+                <span className={styles.star} aria-hidden="true" />
+              </div>
+              <p className={styles.welcome}>
+                Tú eres especial para Dios y Él quiere que estés aquí.
+              </p>
+              <p className={styles.facts}>
+                <strong>Sábado 19 de diciembre, 4:00 p.m.</strong>
+                <br />
+                Colegio Adventista de Ibagué
+              </p>
+              <div className={styles.actions}>
+                <a href="#detalles" className={styles.pill}>
+                  Ver los detalles
+                  <ChevronDown aria-hidden="true" size={18} />
+                </a>
+                <button type="button" className={styles.quiet} onClick={close}>
+                  Cerrar el telón
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className={styles.invite} data-leaving={phase === 'opening' || undefined}>
+              <p className={styles.headline}>Te invitamos a un concierto de Navidad</p>
+              <p className={styles.hint}>
+                {left === BULBS
+                  ? 'Enciende las luces para abrir el telón.'
+                  : left <= 1
+                    ? 'Falta una luz'
+                    : `Faltan ${left} luces`}
+              </p>
+              <button ref={openButton} type="button" className={styles.pill} onClick={open}>
+                Abrir la invitación
+              </button>
+            </div>
+          )}
         </div>
 
-        {opened ? (
-          <a href="#detalles" className={styles.cue}>
-            Ver los detalles
-            <ChevronDown aria-hidden="true" size={18} />
-          </a>
-        ) : (
-          <p className={styles.hint}>Toca el pase para abrirlo</p>
-        )}
+        <div ref={seats} className={styles.seats} />
       </section>
 
-      {opened && <Details />}
+      {phase === 'open' && <Details />}
     </main>
   );
 }
